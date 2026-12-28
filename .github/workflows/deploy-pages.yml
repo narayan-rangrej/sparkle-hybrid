@@ -1,0 +1,84 @@
+name: Deploy Sparkle to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/sparkle-package/**"
+      - ".github/sparkle-payload/**"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reassemble and validate Sparkle ZIP
+        run: |
+          python - <<'PY'
+          import base64
+          import io
+          import zipfile
+          from pathlib import Path
+
+          part_paths = [
+              Path(".github/sparkle-package/01.b64"),
+              Path(".github/sparkle-payload/02-correct.txt"),
+              Path(".github/sparkle-payload/02b.txt"),
+          ] + [
+              Path(f".github/sparkle-package/{i:02d}.b64")
+              for i in range(3, 16)
+          ]
+
+          encoded = "".join(path.read_text(encoding="utf-8").strip() for path in part_paths)
+          if len(encoded) != 118228:
+              raise SystemExit(f"Unexpected encoded ZIP length: {len(encoded)}")
+          archive_bytes = base64.b64decode(encoded, validate=True)
+
+          with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+              broken = archive.testzip()
+              if broken:
+                  raise SystemExit(f"ZIP integrity check failed: {broken}")
+              members = archive.infolist()
+              root = Path("public").resolve()
+              for member in members:
+                  target = (root / member.filename).resolve()
+                  if target != root and root not in target.parents:
+                      raise SystemExit(f"Unsafe ZIP path: {member.filename}")
+              archive.extractall(root)
+
+          if not (root / "index.html").is_file():
+              raise SystemExit("The app ZIP does not contain a root index.html")
+          print(f"Extracted {len(members)} verified files into public/")
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
