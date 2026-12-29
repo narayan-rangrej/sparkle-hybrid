@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - "sparkle-user.zip"
       - ".github/sparkle-package/**"
       - ".github/sparkle-pieces/**"
       - ".github/workflows/deploy-pages.yml"
@@ -26,40 +27,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Reassemble and validate Sparkle ZIP
+      - name: Validate uploaded Sparkle ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p public
-          {
-            cat .github/sparkle-package/01.b64
-            cat \
-              .github/sparkle-pieces/02-01.b64 \
-              .github/sparkle-pieces/02-02.b64 \
-              .github/sparkle-pieces/02-03.b64 \
-              .github/sparkle-pieces/02-04.b64 \
-              .github/sparkle-pieces/02-05-a.b64 \
-              .github/sparkle-pieces/02-05-b.b64 \
-              .github/sparkle-pieces/02-05-c.b64 \
-              .github/sparkle-pieces/02-05-d.b64 \
-              .github/sparkle-pieces/02-06.b64 \
-              .github/sparkle-pieces/02-07.b64 \
-              .github/sparkle-pieces/02-08.b64
-            cat \
-              .github/sparkle-package/03.b64 \
-              .github/sparkle-package/04.b64 \
-              .github/sparkle-package/05.b64 \
-              .github/sparkle-package/06.b64 \
-              .github/sparkle-package/07.b64 \
-              .github/sparkle-package/08.b64 \
-              .github/sparkle-package/09.b64 \
-              .github/sparkle-package/10.b64 \
-              .github/sparkle-package/11.b64 \
-              .github/sparkle-package/12.b64 \
-              .github/sparkle-package/13.b64 \
-              .github/sparkle-package/14.b64 \
-              .github/sparkle-package/15.b64
-          } | base64 --decode > /tmp/sparkle-user.zip
+          cp sparkle-user.zip /tmp/sparkle-user.zip
           python - <<'PY'
           import io
           import zipfile
@@ -81,7 +54,7 @@ jobs:
               raise SystemExit("The ZIP does not contain root index.html")
           if not (root / "app" / "styles.css").is_file():
               raise SystemExit("The ZIP does not contain app/styles.css")
-          print(f"Validated ZIP and extracted {count} files into public/")
+          print(f"Validated uploaded ZIP and extracted {count} files into public/")
           PY
 
       - name: Configure Pages
